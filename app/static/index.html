@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radio Recorder</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='10' fill='%23e5484d'/><circle cx='12' cy='12' r='4' fill='white'/></svg>">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="dot"></span>Radio Recorder</div>
+  <nav id="nav">
+    <a href="#stations" data-view="stations">My stations</a>
+    <a href="#directory" data-view="directory">Find stations</a>
+    <a href="#schedules" data-view="schedules">Schedules</a>
+    <a href="#library" data-view="library">Recordings</a>
+    <a href="#playlists" data-view="playlists">Playlists</a>
+    <a href="#settings" data-view="settings">Settings</a>
+  </nav>
+  <div class="top-status" id="top-status"></div>
+</header>
+
+<main id="view"></main>
+
+<footer class="player" id="player">
+  <img class="player-cover" id="p-cover" alt="">
+  <div class="player-info">
+    <div class="player-title" id="p-title">Nothing playing</div>
+    <div class="player-sub" id="p-sub"></div>
+  </div>
+  <div class="player-controls">
+    <button class="icon" id="p-prev" title="Previous"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5v14L8 12zM6 5v14"/></svg></button>
+    <button class="icon big" id="p-play" title="Play/Pause"><svg class="ic" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></svg></button>
+    <button class="icon" id="p-next" title="Next"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14l10-7zM18 5v14"/></svg></button>
+  </div>
+  <div class="player-seek">
+    <span id="p-time">0:00</span>
+    <input type="range" id="p-seek" min="0" max="1000" value="0">
+    <span id="p-dur">0:00</span>
+  </div>
+  <input type="range" id="p-vol" min="0" max="1" step="0.01" value="1" title="Volume">
+  <button class="icon" id="p-queue-btn" title="Queue">☰</button>
+  <audio id="audio" preload="metadata"></audio>
+  <div class="queue hidden" id="queue"></div>
+</footer>
+
+<div class="modal hidden" id="modal"><div class="modal-box" id="modal-box"></div></div>
+<div class="toast hidden" id="toast"></div>
+
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

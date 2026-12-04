@@ -1,0 +1,15 @@
+services:
+  radio-recorder:
+    image: ghcr.io/dk1mi/radio-recorder:latest
+    # build: .               # use this instead of "image" to build locally from source
+    container_name: radio-recorder
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      TZ: Europe/Berlin      # schedules use this time zone
+      PUID: 1000             # owner of the recorded files on the host
+      PGID: 1000
+    volumes:
+      - ./data:/data               # database, settings, station logos
+      - ./recordings:/recordings   # the audio files
