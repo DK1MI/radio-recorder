@@ -103,6 +103,17 @@ def _adts_frame_len(b, i):
     return n if n >= 7 else 0
 
 
+def mp3_bitrate_of(buf: bytes) -> int:
+    """Bitrate (kbps) from the first valid MP3 frame header in buf, or 0."""
+    i = find_sync(buf, "mp3")
+    if i < 0:
+        return 0
+    ver = (buf[i + 1] >> 3) & 3
+    layer = 4 - ((buf[i + 1] >> 1) & 3)
+    bri = (buf[i + 2] >> 4) & 0xF
+    return _BR[(1, layer) if ver == 3 else (2, 1 if layer == 1 else 2)][bri]
+
+
 def find_sync(buf: bytes, fmt: str) -> int:
     """Offset of the first plausible frame header in buf, or -1.
 

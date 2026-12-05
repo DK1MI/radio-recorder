@@ -122,7 +122,7 @@ const audio = $("#audio");
 const player = { queue: [], index: -1 };
 
 function trackLabel(t) {
-  if (t.live) return t.title;
+  if (t.live) return t.song ? `${t.stationName}: ${t.song.artist ? t.song.artist + " – " : ""}${t.song.title}` : t.stationName;
   return t.artist ? `${t.artist} – ${t.title}` : (t.title || t.name);
 }
 function playTracks(tracks, start = 0) {
@@ -137,7 +137,42 @@ function enqueue(tracks) {
   renderQueue();
 }
 function playLive(name, url, logo) {
-  playTracks([{ live: true, title: name, station: "Live stream", url: "/api/listen?url=" + encodeURIComponent(url), cover: logo }]);
+  const sid = Math.random().toString(36).slice(2);
+  playTracks([{ live: true, sid, title: name, stationName: name, station: "Live stream",
+    url: `/api/listen?sid=${sid}&url=${encodeURIComponent(url)}`, cover: logo }]);
+}
+
+// Live streams: show the station's current song (ICY title) in the player, refreshed every 5 s.
+let liveTimer = null;
+function showNowPlaying(t) {
+  const song = t.song ? (t.song.artist ? `${t.song.artist} – ${t.song.title}` : t.song.title) : "";
+  $("#p-title").textContent = song || t.stationName;
+  $("#p-sub").textContent = song ? `${t.stationName} · Live` : "Live";
+  document.title = (song || t.stationName) + " · Radio Recorder";
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: t.song?.title || t.stationName, artist: t.song?.artist || "", album: t.stationName,
+      artwork: t.cover ? [{ src: t.cover }] : [] });
+  }
+}
+function watchLive(t) {
+  clearInterval(liveTimer);
+  if (!t.live) return;
+  let titles = [], tick = 0;
+  const update = async () => {
+    if (player.queue[player.index] !== t) return clearInterval(liveTimer);
+    const n = tick++;
+    if (n < 4 || n % 5 === 0) {  // quickly at first, then every 5 s
+      try { titles = (await GET("/api/listen/now?sid=" + t.sid)).titles; } catch {}
+    }
+    // the title whose audio is playing now (titles arrive ahead of the browser's playback)
+    let cur = null;
+    for (const x of titles) if (x.at === null || x.at <= audio.currentTime + 0.5) cur = x;
+    const song = cur && cur.stream_title ? { artist: cur.artist, title: cur.title } : null;
+    if (JSON.stringify(song) !== JSON.stringify(t.song ?? null)) { t.song = song; showNowPlaying(t); renderQueue(); }
+  };
+  update();
+  liveTimer = setInterval(update, 1000);
 }
 function playIndex(i) {
   if (i < 0 || i >= player.queue.length) return;
@@ -151,6 +186,12 @@ function playIndex(i) {
   cover.src = t.live ? (t.cover || "") : "/api/cover/" + encPath(t.path);
   cover.onerror = () => cover.removeAttribute("src");
   document.title = trackLabel(t) + " · Radio Recorder";
+  if (t.live) showNowPlaying(t);
+  else if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title || t.name, artist: t.artist || "",
+      album: t.station || "", artwork: [{ src: "/api/cover/" + encPath(t.path) }] });
+  }
+  watchLive(t);
   renderQueue();
   highlightPlaying();
 }

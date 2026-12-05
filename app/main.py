@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from . import db, library, radiobrowser, scheduler
 from .config import RECORDINGS_DIR, ensure_dirs
 from .recorder import RecorderManager, recover_incomplete
-from .streamclient import StreamError, open_source
+from .streamclient import StreamError, mp3_bitrate_of, open_source, split_artist_title
 from .tagging import embedded_cover, ensure_cover, forget_cover, safe_name
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -199,26 +199,69 @@ async def test_stream(body: UrlIn):
             "error": "" if received else "no audio received"}
 
 
+# Live listening: titles per session (session id chosen by the browser), each with the audio
+# position where it starts, so the player can switch titles in step with what is heard.
+# (Stations send ~15 s of buffered audio on connect, so titles would otherwise show up early.)
+live_sessions: dict[str, dict] = {}
+
+
+def _stream_bitrate(src, first: bytes) -> int:
+    """kbps of a stream: from the ICY headers, else from the first MP3 frame header."""
+    h = getattr(src, "headers", {}) or {}
+    for v in (h.get("icy-br", ""), dict(kv.split("=", 1) for kv in h.get("icy-audio-info", "").split(";")
+                                       if "=" in kv).get("ice-bitrate", "")):
+        v = v.split(",")[0].strip()
+        if v.isdigit() and 8 <= int(v) <= 640:
+            return int(v)
+    if src.fmt == "mp3" and not getattr(src, "headers", None):
+        return getattr(src, "mp3_bitrate", 0) or 0  # ffmpeg transcode
+    return mp3_bitrate_of(first) if src.fmt == "mp3" else 0
+
+
 @app.get("/api/listen")
-async def listen(url: str):
-    """Proxy a stream for live listening (avoids CORS/mixed content/ICY quirks in browsers)."""
+async def listen(url: str, sid: str = ""):
+    """Proxy a stream for live listening (avoids CORS/mixed content/ICY quirks in browsers).
+    Track titles are kept for /api/listen/now; the audio is passed on without them."""
     try:
-        src = await asyncio.wait_for(open_source(url, want_meta=False), 30)
+        src = await asyncio.wait_for(open_source(url), 30)
     except (StreamError, OSError, asyncio.TimeoutError) as e:
         raise HTTPException(502, str(e) or "timeout")
+    sid = sid[:64]
 
     async def gen():
+        pos = 0
+        session = None
         try:
             async for kind, data in src.events():
                 if kind == "audio":
+                    if session is None and sid:
+                        session = live_sessions[sid] = {"kbps": _stream_bitrate(src, data), "titles": []}
+                    pos += len(data)
                     yield data
+                elif session is not None:
+                    session["titles"] = (session["titles"] + [(pos, data)])[-20:]
         except (StreamError, OSError, asyncio.TimeoutError):
             pass
         finally:
+            live_sessions.pop(sid, None)
             await src.close()
 
     return StreamingResponse(gen(), media_type="audio/mpeg" if src.fmt == "mp3" else "audio/aac",
                              headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/listen/now")
+async def listen_now(sid: str):
+    """Titles of a live session; `at` = seconds into the audio (null when the bitrate is unknown)."""
+    s = live_sessions.get(sid)
+    if not s:
+        return {"titles": []}
+    out = []
+    for pos, stream_title in s["titles"]:
+        artist, title = split_artist_title(stream_title)
+        out.append({"at": pos * 8 / (s["kbps"] * 1000) if s["kbps"] else None,
+                    "stream_title": stream_title, "artist": artist, "title": title})
+    return {"titles": out}
 
 
 # ------------------------------------------------------------------ schedules
